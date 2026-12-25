@@ -11,6 +11,14 @@
 
 错误形状统一：`{ ok: false, error: { code, message } }`，HTTP 状态随 code（见下表）。前端只认 `code`。
 
+## 安装 / 装载 / 验证（运维口径）
+
+- 前提：DSH `>=0.2.0`、电脑有可用 `git`、同 profile 已装 `dsh-mobile-plugin`（鉴权与通道在它那边）。
+- 本插件暂未上 npm / 公开 Release：tgz 放持久目录 `~/.dsh/packages/`（profile 重装靠它重装，勿放临时目录），`dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.1.0.tgz` 装进 DSH 实际运行的 profile；安卓仓一键脚本 `--with-devtools`（Windows `-WithDevtools`）同口径自动完成。
+- 装载条件：包名必须登记进 `~/.dsh/profiles/<profile>/package.json` 的 `dsh.profile.bundles`，只进 `node_modules` 不登记不会装载；装完以 profile 方式重启 DSH（`dsh web`）。
+- 验证：启动日志有 `[dsh-mobile-devtools] 已装载，路由前缀 /api/dsh-mobile-devtools`；未登录直连 `GET /api/dsh-mobile-devtools/workspaces` 回 401 = 路由已注册，回 404 = 没装载（查 bundles 登记 / profile 是否对）；手机扩展页刷新出现「快照与拉取」，打一次手动快照看差异通即全链路正常。
+- 快照口径：影子 git 仓库（与移动插件版共用同一份影子库），不碰工作区自己的 `.git`，非 git 工作区可用；`.gitignore` 生效，另排除 `node_modules/`、`.venv/`、工具链/包缓存等大目录，被排除目录回滚时不受影响；回滚前自动打点，手动快照永不自动删，auto 快照按保留数（默认 20，1–200）清理；自动打点由 App 发消息前显式 `auto: true` 触发，内容未变跳过。
+
 ## 接口
 
 ### GET /workspaces
@@ -47,6 +55,22 @@
 
 `{ workspaceId, repo? }` → `{ ok: true, branch, before, after, changedFiles }`。仅 fast-forward；已是最新时 `before == after`、`changedFiles: 0`。`repo` 不给用主仓库，给了必须是识别出的仓库根之一（绝对路径）。
 
+### GET /git/status?workspaceId=&repo?
+
+推送前状态预览（只读，不 fetch、不改任何东西）→
+`{ ok: true, branch, detached, head, upstream, remote, ahead, behind, dirtyCount, conflictedCount }`。
+`upstream` 形如 `origin/main`，`remote` 是它所在的远端名；无上游时 `upstream`/`remote`/`ahead`/`behind` 为 `null`。
+`ahead`/`behind` 相对本地远程跟踪分支，上次 fetch 后远端若有新提交这里看不到——只作确认弹窗参考，`git/push` 本身会先 fetch 再判定。
+`dirtyCount` 是未提交改动数：推送不带未提交改动，前端应在确认里提醒。
+
+### POST /git/push
+
+`{ workspaceId, repo? }` → `{ ok: true, branch, upstream, remote, before, after, pushedCommits, ahead, behind }`。
+只推当前分支到已有上游：不收分支名 / 远端名 / 任何开关，**永不 `--force`**（无强推入口），接口不接收密码/token，凭据走宿主现有 git 配置。
+推送前先 fetch 上游所在远端刷新判定：远端领先（无论本地是否也领先）回 `409 NON_FAST_FORWARD`，不自动合并/变基；
+远端钩子/受保护分支拒绝回 `409 PUSH_REJECTED`。`before` 是推送前上游指向、`after` 是 HEAD（完整哈希）；
+没有可推的提交回 ok 且 `pushedCommits: 0`、`before == after`。脏工作区不挡推送。
+
 ## 错误码
 
 | code | HTTP | 含义 |
@@ -59,6 +83,8 @@
 | DETACHED | 409 | 不在任何分支上 |
 | NO_UPSTREAM | 409 | 分支没有上游 / 仓库还没有第一次提交 |
 | DIVERGED | 409 | 本地与远端已分叉，不自动合并 |
+| NON_FAST_FORWARD | 409 | 推送时远端有本地没有的提交，先拉取再推（移动插件版同义码叫 REJECTED） |
+| PUSH_REJECTED | 409 | 远端钩子 / 受保护分支拒绝推送 |
 | WORKSPACE_UNAVAILABLE / REMOTE_UNAVAILABLE | 502 | 取不到工作区清单 / 连不上远端 |
 | GIT_UNAVAILABLE | 503 | 电脑上没有可用 git |
 | TIMEOUT | 504 | 操作超时 |
@@ -66,7 +92,7 @@
 
 ## App 端要改什么（相对移动插件版原生页）
 
-1. 请求落点：`/api/mobile/v1/snapshots/*`、`/api/mobile/v1/git/pull` 改为经 `POST /api/mobile/v1/extension/data` 转发到 `/api/dsh-mobile-devtools/…`（或改用随包扩展页，原生页不动）。
+1. 请求落点：`/api/mobile/v1/snapshots/*`、`/api/mobile/v1/git/pull`、`/api/mobile/v1/git/push` 改为经 `POST /api/mobile/v1/extension/data` 转发到 `/api/dsh-mobile-devtools/…`（或改用随包扩展页，原生页不动）。
 2. 回包多一层 `{ ok, status, body }` 信封，`body` 需再 `JSON.parse`；业务错误在 `body.error.code`，通道错误（`service-unknown` = 插件没装、`permission-denied` = 设备缺 `files.write`）在外层 `code`。
 3. GET 接口的参数拼进 `path` 查询串（通道不单独传 query）；diff 的 `path` 参数同理，不再走 `X-Dsh-Params`。
 4. 自动快照：发消息前显式调 `snapshots/create` 带 `auto: true`（独立插件挂不到 session/send）；失败不要挡发送。

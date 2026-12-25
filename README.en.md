@@ -1,14 +1,15 @@
 # dsh-mobile-devtools
 
-Workspace **snapshots / rollback** and **git pull (fast-forward only)** for the DSH mobile app, as a standalone plugin that coexists with `dsh-mobile-plugin`: the mobile plugin's daily updates only replace its own package, never this one's routes or data.
+Workspace **snapshots / rollback** and **git pull (fast-forward only) / push (never force)** for the DSH mobile app, as a standalone plugin that coexists with `dsh-mobile-plugin`: the mobile plugin's daily updates only replace its own package, never this one's routes or data.
 
-Current version: **0.1.0**
+Current version: **0.2.0**
 
 ## Features
 
 - **Snapshot create / list / diff / restore / config**: implemented with a shadow git repository per workspace (`$DSH_HOME/storages/mobile-plugin/snapshots/<fingerprint>/repo.git`, shared with the mobile-plugin build so snapshots taken by either side are visible to both). Works whether or not the workspace is a git repo; the user's own `.git` is never touched. `.gitignore` is honoured, plus fixed exclusions for `node_modules/`, `.venv/`, etc. Restore takes an automatic pre-restore snapshot first; manual snapshots are never auto-deleted, auto snapshots are pruned to the retention count (default 20).
 - **git pull**: fast-forward only. No branch/remote/flag parameters; dirty tree `409 DIRTY`, no upstream `409 NO_UPSTREAM`, diverged `409 DIVERGED`, credential problems `AUTH_FAILED`, network problems `REMOTE_UNAVAILABLE`. Conflicts and merges stay on the computer; nothing is auto-merged.
-- **Phone extension page** "Snapshots & Pull": pick a workspace, snapshot, diff, restore, pull. Appears in the app's extension list after installing the plugin, with a right-rail entry.
+- **git push + status preview**: `GET git/status` is a read-only preview of branch / upstream / ahead-behind / uncommitted count (based on local remote-tracking refs, may be stale); `POST git/push` pushes only the current branch to its existing upstream — never `--force`, no branch/remote/flag parameters, and the endpoint never accepts passwords or tokens (credentials come from the computer's existing git config). It fetches first to refresh the verdict: remote ahead returns `409 NON_FAST_FORWARD` (no automatic merge), remote hook / protected branch `409 PUSH_REJECTED`, no upstream `NO_UPSTREAM`, credentials `AUTH_FAILED`, network `REMOTE_UNAVAILABLE`. A dirty tree does not block pushing (only committed work is pushed; the preview warns about uncommitted changes); nothing to push returns ok with `pushedCommits: 0`.
+- **Phone extension page** "Snapshots & Pull": pick a workspace, snapshot, diff, restore, pull, push (the Git section is bilingual zh/en, with a pre-push preview and a confirmation showing branch / ahead count / upstream). Appears in the app's extension list after installing the plugin, with a right-rail entry.
 
 ## How the phone reaches it
 
@@ -19,7 +20,7 @@ The plugin registers an `/api/dsh-mobile-devtools/` prefix route on the host `we
 
 Device authentication and permission checks happen on that channel in the mobile plugin: unpaired devices get 401, non-GET requests require the `files.write` permission. Note that read endpoints (list/diff/workspaces) only need the base view permission through this channel, one notch wider than the mobile-plugin build's `files.read` tier — that is the channel's own policy and cannot be tightened from here.
 
-Response shapes match the mobile-plugin build's `/api/mobile/v1/snapshots/*` and `/api/mobile/v1/git/pull`; only the prefix differs. Full contract: [docs/api-contract.md](docs/api-contract.md), including the exact list of app-side changes.
+Response shapes match the mobile-plugin build's `/api/mobile/v1/snapshots/*`, `/api/mobile/v1/git/pull` and `/api/mobile/v1/git/push`; only the prefix differs (the non-fast-forward code is `NON_FAST_FORWARD` here vs `REJECTED` in the mobile-plugin build; the app understands both). Full contract: [docs/api-contract.md](docs/api-contract.md), including the exact list of app-side changes.
 
 ## Auto snapshots
 
@@ -27,10 +28,37 @@ A standalone plugin cannot hook the mobile plugin's `session/send` path, and the
 
 ## Install
 
-Install into the profile like any DSH plugin (plugin manager, local package or npm name), and make sure the package name is listed in `dsh.profile.bundles` in `~/.dsh/profiles/<profile>/package.json` — a package sitting in `node_modules` without that entry is never loaded. Then pull-to-refresh the phone extension page; "Snapshots & Pull" appears in the installable list.
+Requires DSH `>=0.2.0` and a working `git` on the computer; phone access also needs `dsh-mobile-plugin` in the same profile (device auth and the extension-data channel live there).
 
-Requires DSH `>=0.2.0` and a working `git` on the computer.
+This plugin is not on npm or a public release yet; install from a local tgz:
+
+1. Put `dsh-mobile-devtools-0.1.0.tgz` in the persistent `~/.dsh/packages/` directory on the computer (not `/tmp` or another temp folder — profile reinstalls/upgrades reinstall from this copy).
+2. Add it to the profile DSH actually runs (`web` below; substitute your profile name — installing into a profile that isn't running makes it invisible to the phone):
+
+   ```bash
+   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.1.0.tgz
+   ```
+
+   Or let the Android repo's one-click script do it with `--with-devtools` (Windows: `-WithDevtools`); it picks the newest tgz in `~/.dsh/packages/` and verifies the registration.
+3. Make sure the package name is listed in `dsh.profile.bundles` in `~/.dsh/profiles/web/package.json` — a package sitting in `node_modules` without that entry is never loaded:
+
+   ```bash
+   node -e 'console.log(require(process.env.HOME+"/.dsh/profiles/web/package.json").dsh.profile.bundles)'
+   ```
+4. Restart DSH with the profile (`dsh web`, not headless `node host.js`).
+
+### Verify it loaded
+
+- The DSH startup log shows `[dsh-mobile-devtools] 已装载，路由前缀 /api/dsh-mobile-devtools`.
+- An unauthenticated direct request to the route returns 401 (DSH session auth, meaning the route is registered; 404 means it never loaded — check the bundles entry and that you installed into the running profile):
+
+  ```bash
+  curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3080/api/dsh-mobile-devtools/workspaces
+  ```
+- Pull-to-refresh the phone app's extension page; "Snapshots & Pull" appears in the installable list. Install it, take a manual snapshot of a workspace and open its diff — if that works, the whole path is healthy. Without this plugin the app-side channel returns `service-unknown`, which the app shows as "not installed" rather than retrying as a network error.
 
 ## Changelog
+
+- **0.2.0** (2026-12-25): Added git push (never force, fetch pre-check before pushing) and the `GET git/status` preview; extension page Git section gains a push button with preview and confirmation (bilingual zh/en); new error codes `NON_FAST_FORWARD` / `PUSH_REJECTED`; fixed the `npm test` script (glob instead of a bare directory).
 
 - **0.1.0** (2026-12-25): First release. Extracted snapshots + git pull from the dsh-mobile-plugin `feat/snapshot-git-pull` branch into a standalone plugin: `/api/dsh-mobile-devtools/` route prefix, workspace list read directly from the host `workspaceRegistry`, auto snapshots via explicit app-side `auto: true`, bundled phone extension page and API contract.
