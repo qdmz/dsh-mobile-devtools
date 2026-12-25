@@ -6,7 +6,7 @@
 
 ## 功能
 
-- **快照打点 / 列表 / 差异 / 回滚 / 配置**：影子 git 仓库实现，每个工作区一份独立 git-dir（`$DSH_HOME/storages/mobile-plugin/snapshots/<指纹>/repo.git`，与移动插件版共用同一份影子库，两边打的点互相可见）。工作区是不是 git 仓库都能打点，用户仓库的 `.git` 一概不碰；`.gitignore` 照常生效，另排除 `node_modules/`、`.venv/` 等大目录。回滚前自动打点；手动快照永不自动删，auto 快照按保留数（默认 20）清理。
+- **快照打点 / 列表 / 差异 / 回滚 / 配置**：影子 git 仓库实现，每个工作区一份独立 git-dir（`$DSH_HOME/storages/mobile-plugin/snapshots/<指纹>/repo.git`，与移动插件版共用同一份影子库，两边打的点互相可见）。工作区是不是 git 仓库都能打点，用户仓库的 `.git` 一概不碰；`.gitignore` 照常生效，另排除 `node_modules/`、`.venv/`、工具链/包缓存（`.local/`、`.npm/`、`.nvm/` 等）大目录，工作区是家目录也能在中转时限内打点。回滚前自动打点；手动快照永不自动删，auto 快照按保留数（默认 20）清理。
 - **git pull**：只做 fast-forward。不收分支名 / 远端名 / 开关；脏工作区 `409 DIRTY`、无上游 `409 NO_UPSTREAM`、已分叉 `409 DIVERGED`、凭据问题 `AUTH_FAILED`、网络问题 `REMOTE_UNAVAILABLE`；冲突与合并留给电脑，绝不自动合并。
 - **git push + 状态预览**：`GET git/status` 只读预览分支 / 上游 / 领先落后 / 未提交数（基于本地远程跟踪分支，可能过期）；`POST git/push` 只推当前分支到已有上游，永不 `--force`、不收分支/远端/开关、接口不接收密码/token（凭据走电脑现有 git 配置）。推送前先 fetch 刷新判定：远端领先回 `409 NON_FAST_FORWARD`（不自动合并）、远端钩子/受保护分支回 `409 PUSH_REJECTED`、无上游 `NO_UPSTREAM`、凭据 `AUTH_FAILED`、网络 `REMOTE_UNAVAILABLE`；脏工作区不挡推送（只推已提交的，预览会提醒未提交数）；没有可推回 ok 且 `pushedCommits: 0`。
 - **手机扩展页**「快照与拉取」：选工作区、打快照、看差异、回滚、拉取、推送（Git 区中英双语，推送前预览 + 二次确认显示分支/领先数/上游），装上插件后在 App 扩展页刷新即可安装，右栏也有入口。

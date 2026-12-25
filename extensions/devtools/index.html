@@ -53,15 +53,21 @@
 <div id="snapshots"></div>
 <pre id="diff"></pre>
 
-<h2>Git 拉取</h2>
+<h2 id="git-title">Git 拉取 / 推送</h2>
+<p id="git-preview" class="muted"></p>
 <div class="row">
   <button id="pull" class="primary">拉取（仅快进）</button>
-  <span class="muted">脏工作区 / 无上游 / 已分叉会直接拒绝，不自动合并</span>
+  <button id="push" class="primary">推送</button>
+  <span class="muted" id="git-note">脏工作区 / 无上游 / 已分叉会直接拒绝，不自动合并、不强推</span>
 </div>
 <pre id="pull-result"></pre>
 
 <script>
 const API = '/api/dsh-mobile-devtools';
+// Git 区中英双语：跟随浏览器语言，其余快照区暂保持中文。
+const EN = !/^zh/i.test(navigator.language || 'zh');
+const t = (zh, en) => (EN ? en : zh);
+let gitPreview = null;
 const $ = (id) => document.getElementById(id);
 
 async function call(path, options) {
@@ -154,10 +160,35 @@ async function refresh() {
   showError(null);
   await loadWorkspaces();
   await loadSnapshots();
+  await loadGitPreview();
+}
+
+async function loadGitPreview() {
+  gitPreview = null;
+  const box = $('git-preview');
+  if (!workspaceId()) { box.textContent = ''; return; }
+  try {
+    const data = await call('/git/status?workspaceId=' + encodeURIComponent(workspaceId()));
+    gitPreview = data;
+    if (data.detached) {
+      box.textContent = t('当前不在任何分支上（游离 HEAD）', 'Not on any branch (detached HEAD)');
+    } else if (!data.upstream) {
+      box.textContent = t('分支 ' + data.branch + ' 还没有上游分支，先在电脑上推一次建立跟踪',
+        'Branch ' + data.branch + ' has no upstream yet; push once from the computer to set up tracking');
+    } else {
+      box.textContent = data.branch + ' → ' + data.upstream
+        + t(' · 领先 ', ' · ahead ') + (data.ahead ?? 0)
+        + t(' · 落后 ', ' · behind ') + (data.behind ?? 0)
+        + (data.dirtyCount ? t(' · 未提交改动 ' + data.dirtyCount + ' 个（推送不会带上）',
+            ' · ' + data.dirtyCount + ' uncommitted change(s) (not included in push)') : '');
+    }
+  } catch (error) {
+    box.textContent = t('这个工作区没有 Git 仓库，或状态读不到', 'No Git repository in this workspace, or status unavailable');
+  }
 }
 
 $('refresh').onclick = () => refresh().catch(showError);
-$('workspace').onchange = () => loadSnapshots().catch(showError);
+$('workspace').onchange = () => { loadSnapshots().catch(showError); loadGitPreview(); };
 $('create').onclick = async () => {
   try {
     showError(null);
@@ -173,21 +204,63 @@ $('create').onclick = async () => {
 $('pull').onclick = async () => {
   try {
     showError(null);
-    $('pull-result').textContent = '拉取中…';
+    $('pull-result').textContent = t('拉取中…', 'Pulling…');
     const data = await call('/git/pull', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ workspaceId: workspaceId() }),
     });
     $('pull-result').textContent = data.before === data.after
-      ? '已是最新（' + data.branch + '）'
-      : '已快进 ' + data.changedFiles + ' 个文件（' + data.branch + '）';
+      ? t('已是最新（' + data.branch + '）', 'Already up to date (' + data.branch + ')')
+      : t('已快进 ' + data.changedFiles + ' 个文件（' + data.branch + '）',
+          'Fast-forwarded ' + data.changedFiles + ' file(s) (' + data.branch + ')');
+    await loadGitPreview();
   } catch (error) {
     $('pull-result').textContent = '';
     showError(error);
   }
 };
 
+$('push').onclick = async () => {
+  try {
+    showError(null);
+    await loadGitPreview();
+    const p = gitPreview;
+    if (!p || p.detached || !p.upstream) {
+      throw new Error(t('现在没法推送：不在分支上或还没有上游分支', 'Cannot push now: not on a branch or no upstream yet'));
+    }
+    const summary = t(
+      '把分支 ' + p.branch + ' 推送到 ' + p.upstream + '？\n领先 ' + (p.ahead ?? 0) + ' 个提交'
+        + (p.dirtyCount ? '\n注意：' + p.dirtyCount + ' 个未提交改动不会被推上去' : '')
+        + '\n永不强推；远端有新提交会被拒绝，先拉取再推。',
+      'Push branch ' + p.branch + ' to ' + p.upstream + '?\nAhead by ' + (p.ahead ?? 0) + ' commit(s)'
+        + (p.dirtyCount ? '\nNote: ' + p.dirtyCount + ' uncommitted change(s) will not be pushed' : '')
+        + '\nNever force-pushes; if the remote has new commits this is refused — pull first.');
+    if (!confirm(summary)) return;
+    $('pull-result').textContent = t('推送中…', 'Pushing…');
+    const data = await call('/git/push', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ workspaceId: workspaceId() }),
+    });
+    $('pull-result').textContent = data.pushedCommits === 0
+      ? t('没有可推送的提交，已是最新（' + data.branch + ' → ' + data.upstream + '）',
+          'Nothing to push, already up to date (' + data.branch + ' → ' + data.upstream + ')')
+      : t('已推送 ' + data.pushedCommits + ' 个提交（' + data.branch + ' → ' + data.upstream + '）',
+          'Pushed ' + data.pushedCommits + ' commit(s) (' + data.branch + ' → ' + data.upstream + ')');
+    await loadGitPreview();
+  } catch (error) {
+    $('pull-result').textContent = '';
+    showError(error);
+  }
+};
+
+if (EN) {
+  $('git-title').textContent = 'Git pull / push';
+  $('pull').textContent = 'Pull (fast-forward only)';
+  $('push').textContent = 'Push';
+  $('git-note').textContent = 'Dirty tree / no upstream / diverged are refused outright; no automatic merge, no force-push';
+}
 refresh().catch((error) => {
   $('status').textContent = '没连上电脑，或 dsh-mobile-devtools 插件还没装好';
   showError(error);

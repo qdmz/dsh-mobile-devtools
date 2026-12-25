@@ -202,3 +202,111 @@ test('git pull: 快进 / 脏 / 无上游 / 分叉', async () => {
     ctx = savedCtx;
   }
 });
+
+const { handleGitStatus, handleGitPush, classifyPushFailure } = require('../lib/git-push.js');
+
+test('git push: 预览 / 推送成功 / 已是最新 / 非快进拒绝 / 脏不挡', async () => {
+  const remote = path.join(root, 'push-remote.git');
+  const seed = path.join(root, 'push-seed');
+  const repo = path.join(root, 'push-repo');
+  fs.mkdirSync(seed, { recursive: true });
+  git(seed, ['init', '-q', '-b', 'main']);
+  git(seed, ['config', 'user.email', 't@t.local']);
+  git(seed, ['config', 'user.name', 't']);
+  fs.writeFileSync(path.join(seed, 'f.txt'), 'v1\n');
+  git(seed, ['add', '-A']);
+  git(seed, ['commit', '-qm', 'v1']);
+  git(root, ['clone', '-q', '--bare', seed, remote]);
+  git(root, ['clone', '-q', remote, repo]);
+  git(repo, ['config', 'user.email', 't@t.local']);
+  git(repo, ['config', 'user.name', 't']);
+
+  const savedCtx = ctx;
+  ctx = fakeCtx([repo]);
+  try {
+    // 没有可推：预览 ahead 0，push 回 ok 且 pushedCommits 0
+    let res = await call(handleGitStatus, { url: '/?workspaceId=ws-0' });
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.branch, 'main');
+    assert.equal(res.body.upstream, 'origin/main');
+    assert.equal(res.body.remote, 'origin');
+    assert.equal(res.body.ahead, 0);
+    res = await call(handleGitPush, { method: 'POST', body: { workspaceId: 'ws-0' } });
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.pushedCommits, 0);
+    assert.equal(res.body.before, res.body.after);
+
+    // 本地提交两个 + 工作区留脏文件：预览 ahead 2 / dirtyCount 1，push 成功且脏文件不挡
+    fs.writeFileSync(path.join(repo, 'f.txt'), 'v2\n');
+    git(repo, ['commit', '-qam', 'v2']);
+    fs.writeFileSync(path.join(repo, 'g.txt'), 'g\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-qm', 'g']);
+    fs.writeFileSync(path.join(repo, 'dirty.txt'), 'dirty\n');
+    res = await call(handleGitStatus, { url: '/?workspaceId=ws-0' });
+    assert.equal(res.body.ahead, 2);
+    assert.equal(res.body.dirtyCount, 1);
+    res = await call(handleGitPush, { method: 'POST', body: { workspaceId: 'ws-0' } });
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.pushedCommits, 2);
+    assert.equal(res.body.ahead, 0);
+    assert.equal(git(remote, ['rev-parse', 'main']), git(repo, ['rev-parse', 'HEAD']));
+    fs.rmSync(path.join(repo, 'dirty.txt'));
+
+    // 远端前进 + 本地也提交（分叉）：fetch 预检判 NON_FAST_FORWARD，远端不被改写
+    git(seed, ['fetch', '-q', remote, 'main']);
+    git(seed, ['reset', '-q', '--hard', 'FETCH_HEAD']);
+    fs.writeFileSync(path.join(seed, 'f.txt'), 'v3-remote\n');
+    git(seed, ['commit', '-qam', 'v3']);
+    git(seed, ['push', '-q', remote, 'main']);
+    const remoteHead = git(remote, ['rev-parse', 'main']);
+    fs.writeFileSync(path.join(repo, 'local.txt'), 'local\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-qm', 'local']);
+    res = await call(handleGitPush, { method: 'POST', body: { workspaceId: 'ws-0' } });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error.code, 'NON_FAST_FORWARD');
+    assert.equal(git(remote, ['rev-parse', 'main']), remoteHead);
+  } finally {
+    ctx = savedCtx;
+  }
+});
+
+test('git push: 无上游 / 远端不可达 / 错误分类', async () => {
+  const lonely = path.join(root, 'push-lonely');
+  fs.mkdirSync(lonely, { recursive: true });
+  git(lonely, ['init', '-q', '-b', 'main']);
+  git(lonely, ['config', 'user.email', 't@t.local']);
+  git(lonely, ['config', 'user.name', 't']);
+  fs.writeFileSync(path.join(lonely, 'x.txt'), 'x\n');
+  git(lonely, ['add', '-A']);
+  git(lonely, ['commit', '-qm', 'x']);
+  const savedCtx = ctx;
+  ctx = fakeCtx([lonely]);
+  try {
+    let res = await call(handleGitStatus, { url: '/?workspaceId=ws-0' });
+    assert.equal(res.body.upstream, null);
+    assert.equal(res.body.ahead, null);
+    res = await call(handleGitPush, { method: 'POST', body: { workspaceId: 'ws-0' } });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error.code, 'NO_UPSTREAM');
+
+    // 上游指向连不上的地址：fetch 段判 REMOTE_UNAVAILABLE（本地回环 1 端口，立即拒绝）
+    git(lonely, ['remote', 'add', 'origin', 'https://127.0.0.1:1/nope.git']);
+    git(lonely, ['config', 'branch.main.remote', 'origin']);
+    git(lonely, ['config', 'branch.main.merge', 'refs/heads/main']);
+    git(lonely, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    res = await call(handleGitPush, { method: 'POST', body: { workspaceId: 'ws-0' } });
+    assert.equal(res.status, 502);
+    assert.equal(res.body.error.code, 'REMOTE_UNAVAILABLE');
+  } finally {
+    ctx = savedCtx;
+  }
+
+  // 无凭据等分类（stderr 只分类不下发）
+  assert.equal(classifyPushFailure('fatal: Authentication failed for https://example.com/x.git/').code, 'AUTH_FAILED');
+  assert.equal(classifyPushFailure('git@github.com: Permission denied (publickey).').code, 'AUTH_FAILED');
+  assert.equal(classifyPushFailure('! [rejected] main -> main (non-fast-forward)').code, 'NON_FAST_FORWARD');
+  assert.equal(classifyPushFailure('! [remote rejected] main -> main (protected branch hook declined)').code, 'PUSH_REJECTED');
+  assert.equal(classifyPushFailure('fatal: could not resolve host: example.invalid').code, 'REMOTE_UNAVAILABLE');
+});

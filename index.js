@@ -1,5 +1,5 @@
 /**
- * dsh-mobile-devtools 入口：工作区快照/回滚 + git pull（仅 fast-forward）。
+ * dsh-mobile-devtools 入口：工作区快照/回滚 + git pull（仅 fast-forward）/ push（永不强推）。
  *
  * 与 dsh-mobile-plugin 并存的独立插件：自己在宿主 webServer 上注册
  * `/api/dsh-mobile-devtools/` 前缀路由，手机侧经移动插件的扩展数据通道
@@ -16,6 +16,8 @@
  *   POST /api/dsh-mobile-devtools/snapshots/restore  { workspaceId, id }
  *   POST /api/dsh-mobile-devtools/snapshots/config   { workspaceId, autoSnapshot?, retention? }
  *   POST /api/dsh-mobile-devtools/git/pull           { workspaceId, repo? }
+ *   GET  /api/dsh-mobile-devtools/git/status?workspaceId=&repo?  （推送前预览，只读）
+ *   POST /api/dsh-mobile-devtools/git/push           { workspaceId, repo? }
  */
 
 import { createRequire } from 'node:module'
@@ -23,6 +25,7 @@ import { createRequire } from 'node:module'
 const require = createRequire(import.meta.url)
 const snapshots = require('./lib/snapshots.js')
 const { handleGitPull } = require('./lib/git-pull.js')
+const { handleGitStatus, handleGitPush } = require('./lib/git-push.js')
 const { listWorkspaces } = require('./lib/workspaces.js')
 const { sendJson, handle } = require('./lib/util.js')
 
@@ -44,6 +47,8 @@ const ROUTES = new Map([
   ['POST /snapshots/restore', snapshots.handleSnapshotRestore],
   ['POST /snapshots/config', snapshots.handleSnapshotConfig],
   ['POST /git/pull', handleGitPull],
+  ['GET /git/status', handleGitStatus],
+  ['POST /git/push', handleGitPush],
 ])
 
 export function apply(ctx) {

@@ -1,1 +1,57 @@
-{"description":"Workspace snapshots/rollback and fast-forward-only git pull for the DSH mobile app — standalone plugin that coexists with dsh-mobile-plugin","dsh":{"bundle":{"patch":"./cordis.patch.yml"}},"dshMobileDataServices":[{"allow":["/api/dsh-mobile-devtools/"],"service":"dsh-mobile-devtools"}],"dshMobileExtensions":"extensions","engines":{"dsh":">=0.2.0"},"exports":{".":"./index.js","./package.json":"./package.json"},"files":["index.js","cordis.patch.yml","lib/**/*.js","lib/package.json","extensions/**","docs/api-contract.md","README.md","README.en.md","LICENSE"],"keywords":["dsh","dsh-plugin","deepseek-harness","mobile","snapshot","rollback","git-pull"],"license":"MIT","main":"./index.js","name":"dsh-mobile-devtools","repository":{"type":"git","url":"git+https://github.com/qdmz/dsh-mobile-devtools.git"},"scripts":{"test":"node --test test/"},"type":"module","version":"0.1.0"}
+{
+  "description": "Workspace snapshots/rollback and fast-forward-only git pull / never-force git push for the DSH mobile app — standalone plugin that coexists with dsh-mobile-plugin",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshMobileDataServices": [
+    {
+      "allow": [
+        "/api/dsh-mobile-devtools/"
+      ],
+      "service": "dsh-mobile-devtools"
+    }
+  ],
+  "dshMobileExtensions": "extensions",
+  "engines": {
+    "dsh": ">=0.2.0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "lib/**/*.js",
+    "lib/package.json",
+    "extensions/**",
+    "docs/api-contract.md",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "mobile",
+    "snapshot",
+    "rollback",
+    "git-pull",
+    "git-push"
+  ],
+  "license": "MIT",
+  "main": "./index.js",
+  "name": "dsh-mobile-devtools",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qdmz/dsh-mobile-devtools.git"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.cjs"
+  },
+  "type": "module",
+  "version": "0.2.0"
+}
