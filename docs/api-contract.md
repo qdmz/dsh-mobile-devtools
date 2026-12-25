@@ -71,6 +71,38 @@
 远端钩子/受保护分支拒绝回 `409 PUSH_REJECTED`。`before` 是推送前上游指向、`after` 是 HEAD（完整哈希）；
 没有可推的提交回 ok 且 `pushedCommits: 0`、`before == after`。脏工作区不挡推送。
 
+### 数据库只读（一期第二版）
+
+- `GET /db/connections` / `POST /db/connections` `{name,type:sqlite|mysql|postgres,path?,host?,port?,database?,user?,credentialRef?}` / `POST /db/connections/delete` `{id}`：配置存 `$DSH_HOME/devtools-db.json`（0600），只存白名单字段、绝不存密码（带 password 字段直接拒）；SQLite path 必须在已注册工作区内。密码经 credentialRef 从凭据文件读（`$DSH_HOME/credentials.json` / `credentials/<ref>.json` / `credentials/<ref>`），配了读不到回 `AUTH_FAILED`。
+- `POST /db/tables` `{connectionId}` → `{tables:[{name,type}]}`；`POST /db/schema` `{connectionId,table}` → `{columns:[{name,type,nullable,defaultValue,primaryKey}]}`。
+- `POST /db/query` `{connectionId,sql,limit?}` → `{columns,rows,rowCount,truncated,limit}`：只读三层强制（SQL 解析只许 SELECT/WITH…SELECT/EXPLAIN SELECT/SHOW/DESCRIBE，多语句与写语句拦截；驱动只读会话；limit 默认 200 最大 1000，超时 10s）。
+- `POST /db/export` 同 query 入参 → `{csv,rows,columns,truncated}`。
+
+### 代码搜索
+
+`GET /search?workspaceId=&q=&type=&dir=&limit=&regex=` → `{results:[{path,line,text}],truncated,engine}`。ripgrep 优先、grep 兜底；dir 必须在工作区内；limit 默认 200 最大 500；超时 8s 回部分结果标 truncated。
+
+### 服务器浏览器增强
+
+CDP 地址 env `DSH_BROWSER_CDP` 缺省 `http://127.0.0.1:9223`，仅服务器浏览器会话。
+`POST /browser/eval` `{expression}`；`GET /browser/console` / `GET /browser/network`（环形缓冲各 200 条）；`GET /browser/cookies`（value 只回掩码）；`POST /browser/cookies/delete` `{name,domain?,path?}`。CDP 不可达回 `BROWSER_UNAVAILABLE`。
+
+### Git 面板补全
+
+`GET /git/panel/status?workspaceId=&repo=`（分支/upstream/ahead/behind/改动列表/远程只读展示凭据掩码）；`GET /git/diff?workspaceId=&repo=&path=&staged=`；`POST /git/add` `{workspaceId,repo?,paths[]}`；`POST /git/commit` `{workspaceId,repo?,message}`（不自动 add）；`GET /git/log?workspaceId=&repo=&limit=`；`GET /git/actions?workspaceId=&repo=` / `POST /git/actions/dispatch` `{workspaceId,repo?,workflow,ref}`（GitHub token 从凭据文件 credentialRef=github 读，读不到 `AUTH_FAILED`；不提供改 remote/填凭据接口）。
+
+### 二期：项目 / 依赖 / 记忆 / 构建 / 子代理
+
+- `GET /project/info?workspaceId=` → `{types,name,packageName,version,appName}`（Android/Harmony/Node/Python/Maven 识别）；`POST /project/update` `{workspaceId,field:appName|version|packageName,value}` 改前自动打快照。
+- `GET /deps/list?workspaceId=` → `{ecosystems:[{kind,lockExists,deps:[{name,version,scope}]}]}`；`POST /deps/run` `{workspaceId,kind,action:verify|update}` 命令白名单、超时 120s、日志尾部 64KB。
+- `GET /memory/list?workspaceId=&q=` / `POST /memory/save` / `POST /memory/delete`；`GET /skills/list?workspaceId=` 只读扫 SKILL.md。
+- `POST /build/run` `{workspaceId,kind?}` → `{jobId}`；`GET /build/status?jobId=&offset=` 日志增量轮询+产物结构检查（zip 条目，不解析二进制 manifest）。
+- `GET /subagents?workspaceId=` 探查宿主任务记录，无源回空列表+note、`retrySupported:false`。
+
+### Gitee 连接器
+
+`GET /gitee/status`（未连接回 `{connected:false}` 不报错）；`GET /gitee/repos`；`GET /gitee/pulls?owner=&repo=&state=`；`GET /gitee/issues?owner=&repo=&state=`；`GET /gitee/pipelines?owner=&repo=` → `{supported:false,note,url}`（Gitee Go 流水线无公开 OpenAPI，只给跳转）。私人令牌经 credentialRef=gitee 凭据文件读、access_token 参数传，不进日志/回包。
+
 ## 错误码
 
 | code | HTTP | 含义 |
@@ -89,6 +121,11 @@
 | GIT_UNAVAILABLE | 503 | 电脑上没有可用 git |
 | TIMEOUT | 504 | 操作超时 |
 | GIT_FAILED | 500 | 其他 git 失败 |
+| DB_UNAVAILABLE / SEARCH_UNAVAILABLE / BROWSER_UNAVAILABLE / DEPS_UNAVAILABLE / BUILD_UNAVAILABLE | 503 | 对应驱动/命令/CDP 不可用 |
+| DB_QUERY_FAILED / EVAL_FAILED / PROJECT_UPDATE_UNSUPPORTED | 400 | 查询/表达式/项目字段不合法 |
+| BROWSER_ERROR | 502 | CDP 命令报错 |
+| NOTHING_TO_COMMIT | 409 | 没有已暂存改动 |
+| RATE_LIMITED | 429 | 上游限流（Gitee） |
 
 ## App 端要改什么（相对移动插件版原生页）
 

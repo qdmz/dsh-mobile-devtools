@@ -2,7 +2,7 @@
 
 工作区**快照 / 回滚**与 **git pull（仅 fast-forward）/ push（永不强推）**，给 DSH 手机 App 用的独立插件，与 `dsh-mobile-plugin` 并存、互不覆盖：移动插件每日升级只换它自己那一份，本插件的路由与数据不受影响。
 
-当前版本：**0.2.0**
+当前版本：**0.3.0**
 
 ## 功能
 
@@ -10,6 +10,10 @@
 - **git pull**：只做 fast-forward。不收分支名 / 远端名 / 开关；脏工作区 `409 DIRTY`、无上游 `409 NO_UPSTREAM`、已分叉 `409 DIVERGED`、凭据问题 `AUTH_FAILED`、网络问题 `REMOTE_UNAVAILABLE`；冲突与合并留给电脑，绝不自动合并。
 - **git push + 状态预览**：`GET git/status` 只读预览分支 / 上游 / 领先落后 / 未提交数（基于本地远程跟踪分支，可能过期）；`POST git/push` 只推当前分支到已有上游，永不 `--force`、不收分支/远端/开关、接口不接收密码/token（凭据走电脑现有 git 配置）。推送前先 fetch 刷新判定：远端领先回 `409 NON_FAST_FORWARD`（不自动合并）、远端钩子/受保护分支回 `409 PUSH_REJECTED`、无上游 `NO_UPSTREAM`、凭据 `AUTH_FAILED`、网络 `REMOTE_UNAVAILABLE`；脏工作区不挡推送（只推已提交的，预览会提醒未提交数）；没有可推回 ok 且 `pushedCommits: 0`。
 - **手机扩展页**「快照与拉取」：选工作区、打快照、看差异、回滚、拉取、推送（Git 区中英双语，推送前预览 + 二次确认显示分支/领先数/上游），装上插件后在 App 扩展页刷新即可安装，右栏也有入口。
+
+- **数据库只读 / 代码搜索 / 服务器浏览器增强 / Git 面板**（0.3.0）：SQLite/MySQL/PostgreSQL 只读查询（写语句三层拦截、CSV 导出，密码走凭据库不进 App）；ripgrep 全文搜索；CDP JS 执行/控制台/网络/Cookie（掩码）；Git status/diff/add/commit/log 与 GitHub Actions 查看/触发。
+- **项目 / 依赖 / 记忆 / 构建**（0.3.0）：项目类型识别与信息修改（改前自动快照）、四生态依赖清单与校验/更新、项目记忆与技能可视化、远端构建日志轮询与产物结构检查、子代理任务探查。
+- **Gitee 连接器**（0.3.0）：仓库/PR/Issues 列表（私人令牌走凭据库）；流水线 Gitee Go 无公开 OpenAPI，只给跳转。
 
 ## 它怎么被手机调到
 
@@ -32,11 +36,11 @@
 
 本插件暂未上 npm / 公开 Release，安装口径是本地 tgz：
 
-1. 把 `dsh-mobile-devtools-0.1.0.tgz` 放进电脑持久目录 `~/.dsh/packages/`（别放 `/tmp` 等临时目录——profile 重装/升级时靠这份 tgz 重装，丢了就没了）。
+1. 把 `dsh-mobile-devtools-0.3.0.tgz` 放进电脑持久目录 `~/.dsh/packages/`（别放 `/tmp` 等临时目录——profile 重装/升级时靠这份 tgz 重装，丢了就没了）。
 2. 装进 DSH 实际运行的 profile（下例 `web`，用别的 profile 就换名；装进没在跑的 profile 手机探测不到）：
 
    ```bash
-   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.1.0.tgz
+   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.3.0.tgz
    ```
 
    也可以用安卓仓一键部署脚本的 `--with-devtools` 开关（Windows：`-WithDevtools`）自动完成这一步，它从 `~/.dsh/packages/` 取最新一份 tgz 并核对登记。
@@ -59,6 +63,7 @@
 
 ## 版本记录
 
+- **0.3.0**（2026-12-25）：一期第二版+二期+Gitee——数据库只读、代码搜索、服务器浏览器增强、Git 面板补全、项目信息、依赖面板、项目记忆/技能、远端构建、子代理探查、Gitee 连接器接口；测试 44/44。
 - **0.2.0**（2026-12-25）：新增 git push（永不强推，推送前 fetch 预检）与 `GET git/status` 状态预览；扩展页 Git 区加推送按钮 + 预览 + 二次确认（中英双语）；新错误码 `NON_FAST_FORWARD` / `PUSH_REJECTED`；修 `npm test` 脚本（`node --test test/` 在本机 Node 上找不到模块，改 glob）。
 
 - **0.1.0**（2026-12-25）：首版。自 dsh-mobile-plugin 分支 `feat/snapshot-git-pull` 抽出快照 + git pull 为独立插件：路由前缀 `/api/dsh-mobile-devtools/`，工作区清单直读宿主 `workspaceRegistry`，自动打点改 App 显式 `auto: true`，附带手机扩展页与接口契约。

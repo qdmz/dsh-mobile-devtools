@@ -2,7 +2,7 @@
 
 Workspace **snapshots / rollback** and **git pull (fast-forward only) / push (never force)** for the DSH mobile app, as a standalone plugin that coexists with `dsh-mobile-plugin`: the mobile plugin's daily updates only replace its own package, never this one's routes or data.
 
-Current version: **0.2.0**
+Current version: **0.3.0**
 
 ## Features
 
@@ -10,6 +10,10 @@ Current version: **0.2.0**
 - **git pull**: fast-forward only. No branch/remote/flag parameters; dirty tree `409 DIRTY`, no upstream `409 NO_UPSTREAM`, diverged `409 DIVERGED`, credential problems `AUTH_FAILED`, network problems `REMOTE_UNAVAILABLE`. Conflicts and merges stay on the computer; nothing is auto-merged.
 - **git push + status preview**: `GET git/status` is a read-only preview of branch / upstream / ahead-behind / uncommitted count (based on local remote-tracking refs, may be stale); `POST git/push` pushes only the current branch to its existing upstream — never `--force`, no branch/remote/flag parameters, and the endpoint never accepts passwords or tokens (credentials come from the computer's existing git config). It fetches first to refresh the verdict: remote ahead returns `409 NON_FAST_FORWARD` (no automatic merge), remote hook / protected branch `409 PUSH_REJECTED`, no upstream `NO_UPSTREAM`, credentials `AUTH_FAILED`, network `REMOTE_UNAVAILABLE`. A dirty tree does not block pushing (only committed work is pushed; the preview warns about uncommitted changes); nothing to push returns ok with `pushedCommits: 0`.
 - **Phone extension page** "Snapshots & Pull": pick a workspace, snapshot, diff, restore, pull, push (the Git section is bilingual zh/en, with a pre-push preview and a confirmation showing branch / ahead count / upstream). Appears in the app's extension list after installing the plugin, with a right-rail entry.
+
+- **Read-only database / code search / server-browser devtools / Git panel** (0.3.0): SQLite/MySQL/PostgreSQL read-only queries (writes blocked in three layers, CSV export, passwords via credential store, never in the app); ripgrep full-text search; CDP JS eval/console/network/cookies (masked); Git status/diff/add/commit/log and GitHub Actions view/dispatch.
+- **Project / dependencies / memory / build** (0.3.0): project detection and info editing (auto-snapshot first), dependency lists and verify/update for four ecosystems, project memory and skills, remote build log polling with artifact structure checks, subagent task probing.
+- **Gitee connector** (0.3.0): repos/PRs/issues via personal token from the credential store; Gitee Go pipelines have no public OpenAPI, link-out only.
 
 ## How the phone reaches it
 
@@ -32,11 +36,11 @@ Requires DSH `>=0.2.0` and a working `git` on the computer; phone access also ne
 
 This plugin is not on npm or a public release yet; install from a local tgz:
 
-1. Put `dsh-mobile-devtools-0.1.0.tgz` in the persistent `~/.dsh/packages/` directory on the computer (not `/tmp` or another temp folder — profile reinstalls/upgrades reinstall from this copy).
+1. Put `dsh-mobile-devtools-0.3.0.tgz` in the persistent `~/.dsh/packages/` directory on the computer (not `/tmp` or another temp folder — profile reinstalls/upgrades reinstall from this copy).
 2. Add it to the profile DSH actually runs (`web` below; substitute your profile name — installing into a profile that isn't running makes it invisible to the phone):
 
    ```bash
-   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.1.0.tgz
+   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.3.0.tgz
    ```
 
    Or let the Android repo's one-click script do it with `--with-devtools` (Windows: `-WithDevtools`); it picks the newest tgz in `~/.dsh/packages/` and verifies the registration.
@@ -59,6 +63,7 @@ This plugin is not on npm or a public release yet; install from a local tgz:
 
 ## Changelog
 
+- **0.3.0** (2026-12-25): Phase 1 part 2 + phase 2 + Gitee — read-only database, code search, server-browser devtools, Git panel, project info, dependencies, project memory/skills, remote build, subagent probing, Gitee connector APIs; tests 44/44.
 - **0.2.0** (2026-12-25): Added git push (never force, fetch pre-check before pushing) and the `GET git/status` preview; extension page Git section gains a push button with preview and confirmation (bilingual zh/en); new error codes `NON_FAST_FORWARD` / `PUSH_REJECTED`; fixed the `npm test` script (glob instead of a bare directory).
 
 - **0.1.0** (2026-12-25): First release. Extracted snapshots + git pull from the dsh-mobile-plugin `feat/snapshot-git-pull` branch into a standalone plugin: `/api/dsh-mobile-devtools/` route prefix, workspace list read directly from the host `workspaceRegistry`, auto snapshots via explicit app-side `auto: true`, bundled phone extension page and API contract.

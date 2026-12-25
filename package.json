@@ -1,5 +1,5 @@
 {
-  "description": "Workspace snapshots/rollback and fast-forward-only git pull / never-force git push for the DSH mobile app — standalone plugin that coexists with dsh-mobile-plugin",
+  "description": "Workspace snapshots/rollback, git pull/push/panel, read-only database, code search, server-browser devtools, project/deps/memory/build and Gitee connector for the DSH mobile app — standalone plugin that coexists with dsh-mobile-plugin",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -40,7 +40,10 @@
     "snapshot",
     "rollback",
     "git-pull",
-    "git-push"
+    "git-push",
+    "database",
+    "code-search",
+    "gitee"
   ],
   "license": "MIT",
   "main": "./index.js",
@@ -53,5 +56,5 @@
     "test": "node --test test/*.test.cjs"
   },
   "type": "module",
-  "version": "0.2.0"
+  "version": "0.3.0"
 }
