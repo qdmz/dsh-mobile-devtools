@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>快照与拉取</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px; height: 100%;
+    background: var(--dsh-theme-background, #fff);
+    color: var(--dsh-theme-text, #111);
+    font: 15px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  h2 { font-size: 16px; margin: 20px 0 8px; }
+  select, input, button {
+    font: inherit; border-radius: 8px; padding: 8px 12px;
+    border: 1px solid var(--dsh-theme-border, #ddd);
+    background: var(--dsh-theme-surface, #f7f7f7);
+    color: var(--dsh-theme-text, #111);
+  }
+  button { cursor: pointer; }
+  button.primary {
+    background: var(--dsh-theme-primary, #2563eb); color: #fff; border-color: transparent;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row select { flex: 1; min-width: 0; }
+  .muted { color: var(--dsh-theme-text-muted, #888); font-size: 13px; }
+  .error { color: var(--dsh-theme-danger, #c00); white-space: pre-wrap; }
+  .card {
+    border: 1px solid var(--dsh-theme-border, #ddd); border-radius: 10px;
+    padding: 10px 12px; margin: 8px 0;
+    background: var(--dsh-theme-surface, #f7f7f7);
+  }
+  .card .row { justify-content: space-between; }
+  pre { overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="row">
+  <select id="workspace" aria-label="工作区"></select>
+  <button id="refresh">刷新</button>
+</div>
+<p id="status" class="muted">正在读取工作区…</p>
+<p id="error" class="error"></p>
+
+<h2>快照</h2>
+<div class="row">
+  <input id="label" placeholder="快照标签（可空）" style="flex:1;min-width:0">
+  <button id="create" class="primary">打快照</button>
+</div>
+<div id="snapshots"></div>
+<pre id="diff"></pre>
+
+<h2>Git 拉取</h2>
+<div class="row">
+  <button id="pull" class="primary">拉取（仅快进）</button>
+  <span class="muted">脏工作区 / 无上游 / 已分叉会直接拒绝，不自动合并</span>
+</div>
+<pre id="pull-result"></pre>
+
+<script>
+const API = '/api/dsh-mobile-devtools';
+const $ = (id) => document.getElementById(id);
+
+async function call(path, options) {
+  const res = await fetch(API + path, options);
+  const data = await res.json().catch(() => null);
+  if (!data || data.ok !== true) {
+    const code = data && data.error && data.error.code;
+    const message = (data && data.error && data.error.message) || ('请求失败（' + res.status + '）');
+    throw new Error(code ? message + '（' + code + '）' : message);
+  }
+  return data;
+}
+
+function showError(error) {
+  $('error').textContent = error ? String(error.message || error) : '';
+}
+
+function workspaceId() {
+  return $('workspace').value;
+}
+
+async function loadWorkspaces() {
+  const data = await call('/workspaces');
+  const select = $('workspace');
+  select.innerHTML = '';
+  for (const ws of data.workspaces) {
+    const option = document.createElement('option');
+    option.value = ws.workspaceId;
+    option.textContent = (ws.title || ws.path || ws.workspaceId);
+    select.appendChild(option);
+  }
+  $('status').textContent = data.workspaces.length
+    ? '共 ' + data.workspaces.length + ' 个工作区'
+    : '这台电脑上还没有注册工作区';
+}
+
+async function loadSnapshots() {
+  const box = $('snapshots');
+  box.innerHTML = '';
+  $('diff').textContent = '';
+  if (!workspaceId()) return;
+  const data = await call('/snapshots/list?workspaceId=' + encodeURIComponent(workspaceId()));
+  if (!data.snapshots.length) {
+    box.innerHTML = '<p class="muted">还没有快照</p>';
+    return;
+  }
+  for (const snap of data.snapshots) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const head = document.createElement('div');
+    head.className = 'row';
+    const title = document.createElement('span');
+    title.textContent = snap.label + (snap.auto ? '（自动）' : '');
+    const actions = document.createElement('span');
+    const diffBtn = document.createElement('button');
+    diffBtn.textContent = '差异';
+    diffBtn.onclick = () => showDiff(snap.id).catch(showError);
+    const restoreBtn = document.createElement('button');
+    restoreBtn.textContent = '回滚';
+    restoreBtn.onclick = () => restore(snap).catch(showError);
+    actions.append(diffBtn, restoreBtn);
+    head.append(title, actions);
+    const meta = document.createElement('div');
+    meta.className = 'muted';
+    meta.textContent = snap.id + ' · ' + snap.createdAt + ' · ' + snap.fileCount + ' 个文件';
+    card.append(head, meta);
+    box.appendChild(card);
+  }
+}
+
+async function showDiff(id) {
+  const data = await call('/snapshots/diff?workspaceId=' + encodeURIComponent(workspaceId())
+    + '&id=' + encodeURIComponent(id));
+  $('diff').textContent = data.files.length
+    ? data.files.map((f) => f.status + ' ' + f.path + ' (+' + f.additions + '/-' + f.deletions + ')').join('\n')
+    : '与当前工作区无差异';
+}
+
+async function restore(snap) {
+  if (!confirm('回滚到「' + snap.label + '」？回滚前会自动打一个点。')) return;
+  await call('/snapshots/restore', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ workspaceId: workspaceId(), id: snap.id }),
+  });
+  await loadSnapshots();
+}
+
+async function refresh() {
+  showError(null);
+  await loadWorkspaces();
+  await loadSnapshots();
+}
+
+$('refresh').onclick = () => refresh().catch(showError);
+$('workspace').onchange = () => loadSnapshots().catch(showError);
+$('create').onclick = async () => {
+  try {
+    showError(null);
+    await call('/snapshots/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ workspaceId: workspaceId(), label: $('label').value }),
+    });
+    $('label').value = '';
+    await loadSnapshots();
+  } catch (error) { showError(error); }
+};
+$('pull').onclick = async () => {
+  try {
+    showError(null);
+    $('pull-result').textContent = '拉取中…';
+    const data = await call('/git/pull', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ workspaceId: workspaceId() }),
+    });
+    $('pull-result').textContent = data.before === data.after
+      ? '已是最新（' + data.branch + '）'
+      : '已快进 ' + data.changedFiles + ' 个文件（' + data.branch + '）';
+  } catch (error) {
+    $('pull-result').textContent = '';
+    showError(error);
+  }
+};
+
+refresh().catch((error) => {
+  $('status').textContent = '没连上电脑，或 dsh-mobile-devtools 插件还没装好';
+  showError(error);
+});
+</script>
+</body>
+</html>

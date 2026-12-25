@@ -1,0 +1,8 @@
+# dsh bundle patch：把 dsh-mobile-devtools 挂进 profile 的层栈。
+# name 必须逐字等于 package.json 的 name，loader 按它去 node_modules 解析。
+# 另外还要把包名登记进 ~/.dsh/profiles/<profile>/package.json 的
+# dsh.profile.bundles 数组，否则包装了也不会被装载（作者手册 10.3）。
+- insert:
+    - id: dsh-mobile-devtools
+      name: 'dsh-mobile-devtools'
+      config: {}
