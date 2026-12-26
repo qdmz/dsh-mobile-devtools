@@ -392,6 +392,17 @@ test('build: npm 样例跑通 + status 轮询增量 + 产物', async () => {
 
   const missing = await call(build.handleBuildStatus, { url: '/?jobId=nope' });
   assert.equal(missing.status, 404);
+
+  // 无 jobId（App 进构建页拉最近状态）：回该工作区最近一次，不再 400 需要 jobId
+  const latest = await call(build.handleBuildStatus, { url: '/?workspaceId=ws-0' });
+  assert.equal(latest.status, 200);
+  assert.equal(latest.body.jobId, jobId);
+  assert.equal(latest.body.status, 'succeeded');
+  // 没构建过的工作区回 idle 空状态
+  const idle = await call(build.handleBuildStatus, { url: '/?workspaceId=ws-never-built' });
+  assert.equal(idle.status, 200);
+  assert.equal(idle.body.status, 'idle');
+  assert.equal(idle.body.jobId, '');
 });
 
 test('build: 无可跑命令报 BUILD_UNAVAILABLE；zip 结构检查', async () => {

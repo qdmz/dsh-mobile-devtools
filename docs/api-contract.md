@@ -96,7 +96,7 @@ CDP 地址 env `DSH_BROWSER_CDP` 缺省 `http://127.0.0.1:9223`，仅服务器�
 - `GET /project/info?workspaceId=` → `{types,name,packageName,version,appName}`（Android/Harmony/Node/Python/Maven 识别）；`POST /project/update` `{workspaceId,field:appName|version|packageName,value}` 改前自动打快照。
 - `GET /deps/list?workspaceId=` → `{ecosystems:[{kind,lockExists,deps:[{name,version,scope}]}]}`；`POST /deps/run` `{workspaceId,kind,action:verify|update}` 命令白名单、超时 120s、日志尾部 64KB。
 - `GET /memory/list?workspaceId=&q=` / `POST /memory/save` / `POST /memory/delete`；`GET /skills/list?workspaceId=` 只读扫 SKILL.md。
-- `POST /build/run` `{workspaceId,kind?}` → `{jobId}`；`GET /build/status?jobId=&offset=` 日志增量轮询+产物结构检查（zip 条目，不解析二进制 manifest）。
+- `POST /build/run` `{workspaceId,kind?}`（kind 只许 auto/android/harmony/maven/node 白名单，不收任意命令）→ `{jobId}`；`GET /build/status?jobId=&offset=` 日志增量轮询+产物结构检查（zip 条目，不解析二进制 manifest）。无 `jobId` 带 `workspaceId` 时回该工作区最近一次构建，没构建过回 `status:"idle"` 空状态（App 进构建页拉最近状态用，不再 400）。
 - `GET /subagents?workspaceId=` 探查宿主任务记录，无源回空列表+note、`retrySupported:false`。
 
 ### Gitee 连接器

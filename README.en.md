@@ -63,6 +63,7 @@ This plugin is not on npm or a public release yet; install from a local tgz:
 
 ## Changelog
 
+- **Unreleased fix** (2026-12-26): `GET /build/status` without a jobId now returns the workspace's latest build, or `status:"idle"` when none — fixes the app's "jobId required" 400 on entering the Build page; contract updated.
 - **0.3.0** (2026-12-25): Phase 1 part 2 + phase 2 + Gitee — read-only database, code search, server-browser devtools, Git panel, project info, dependencies, project memory/skills, remote build, subagent probing, Gitee connector APIs; tests 44/44.
 - **0.2.0** (2026-12-25): Added git push (never force, fetch pre-check before pushing) and the `GET git/status` preview; extension page Git section gains a push button with preview and confirmation (bilingual zh/en); new error codes `NON_FAST_FORWARD` / `PUSH_REJECTED`; fixed the `npm test` script (glob instead of a bare directory).
 

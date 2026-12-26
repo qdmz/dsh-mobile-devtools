@@ -63,6 +63,7 @@
 
 ## 版本记录
 
+- **未发布修复**（2026-12-26）：`GET /build/status` 无 jobId 时回该工作区最近一次构建 / `status:"idle"`，修 App 进构建页报「需要 jobId」400；契约同步。
 - **0.3.0**（2026-12-25）：一期第二版+二期+Gitee——数据库只读、代码搜索、服务器浏览器增强、Git 面板补全、项目信息、依赖面板、项目记忆/技能、远端构建、子代理探查、Gitee 连接器接口；测试 44/44。
 - **0.2.0**（2026-12-25）：新增 git push（永不强推，推送前 fetch 预检）与 `GET git/status` 状态预览；扩展页 Git 区加推送按钮 + 预览 + 二次确认（中英双语）；新错误码 `NON_FAST_FORWARD` / `PUSH_REJECTED`；修 `npm test` 脚本（`node --test test/` 在本机 Node 上找不到模块，改 glob）。
 
