@@ -2,7 +2,7 @@
 
 工作区**快照 / 回滚**与 **git pull（仅 fast-forward）/ push（永不强推）**，给 DSH 手机 App 用的独立插件，与 `dsh-mobile-plugin` 并存、互不覆盖：移动插件每日升级只换它自己那一份，本插件的路由与数据不受影响。
 
-当前版本：**0.3.0**
+当前版本：**0.3.2**
 
 ## 功能
 
@@ -13,7 +13,7 @@
 
 - **数据库只读 / 代码搜索 / 服务器浏览器增强 / Git 面板**（0.3.0）：SQLite/MySQL/PostgreSQL 只读查询（写语句三层拦截、CSV 导出，密码走凭据库不进 App）；ripgrep 全文搜索；CDP JS 执行/控制台/网络/Cookie（掩码）；Git status/diff/add/commit/log 与 GitHub Actions 查看/触发。
 - **项目 / 依赖 / 记忆 / 构建**（0.3.0）：项目类型识别与信息修改（改前自动快照）、四生态依赖清单与校验/更新、项目记忆与技能可视化、远端构建日志轮询与产物结构检查、子代理任务探查。
-- **Gitee 连接器**（0.3.0）：仓库/PR/Issues 列表（私人令牌走凭据库）；流水线 Gitee Go 无公开 OpenAPI，只给跳转。
+- **Gitee 连接器**（0.3.0）：仓库/PR/Issues 列表（经 Companion 本机 MCP，令牌不出保险库）；流水线 Gitee Go 无公开 OpenAPI，只给跳转。
 
 ## 它怎么被手机调到
 
@@ -36,11 +36,11 @@
 
 本插件暂未上 npm / 公开 Release，安装口径是本地 tgz：
 
-1. 把 `dsh-mobile-devtools-0.3.0.tgz` 放进电脑持久目录 `~/.dsh/packages/`（别放 `/tmp` 等临时目录——profile 重装/升级时靠这份 tgz 重装，丢了就没了）。
+1. 把 `dsh-mobile-devtools-0.3.2.tgz` 放进电脑持久目录 `~/.dsh/packages/`（别放 `/tmp` 等临时目录——profile 重装/升级时靠这份 tgz 重装，丢了就没了）。
 2. 装进 DSH 实际运行的 profile（下例 `web`，用别的 profile 就换名；装进没在跑的 profile 手机探测不到）：
 
    ```bash
-   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.3.0.tgz
+   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.3.2.tgz
    ```
 
    也可以用安卓仓一键部署脚本的 `--with-devtools` 开关（Windows：`-WithDevtools`）自动完成这一步，它从 `~/.dsh/packages/` 取最新一份 tgz 并核对登记。
@@ -64,6 +64,7 @@
 ## 版本记录
 
 - **未发布修复**（2026-12-26）：`GET /build/status` 无 jobId 时回该工作区最近一次构建 / `status:"idle"`，修 App 进构建页报「需要 jobId」400；契约同步。
+- **0.3.2**（2026-12-26）：构建状态无 jobId 回最近构建/idle（不再 400），构建类型 kind 契约对齐安卓。
 - **0.3.0**（2026-12-25）：一期第二版+二期+Gitee——数据库只读、代码搜索、服务器浏览器增强、Git 面板补全、项目信息、依赖面板、项目记忆/技能、远端构建、子代理探查、Gitee 连接器接口；测试 44/44。
 - **0.2.0**（2026-12-25）：新增 git push（永不强推，推送前 fetch 预检）与 `GET git/status` 状态预览；扩展页 Git 区加推送按钮 + 预览 + 二次确认（中英双语）；新错误码 `NON_FAST_FORWARD` / `PUSH_REJECTED`；修 `npm test` 脚本（`node --test test/` 在本机 Node 上找不到模块，改 glob）。
 

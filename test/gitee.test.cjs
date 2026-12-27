@@ -51,7 +51,7 @@ function mockGitee(req, res) {
       html_url: 'https://gitee.com/wu/demo/pulls/7',
     }]);
   }
-  if (/^\/repos\/[^/]+\/issues$/.test(url.pathname)) {
+  if (/^\/repos\/[^/]+\/[^/]+\/issues$/.test(url.pathname)) {
     return send(200, [{
       number: 3, title: 'bug', state: 'open', user: { login: 'wu' },
       labels: [{ name: 'bug' }], comments: 0,
@@ -152,14 +152,14 @@ test('pulls: GET /repos/{owner}/{repo}/pulls，state 透传、非法 state 回�
   assert.equal(last.params.state, 'open');
 });
 
-test('issues: GET /repos/{owner}/issues，repo 作参数', async () => {
+test('issues: GET /repos/{owner}/{repo}/issues（官方口径）', async () => {
   const r = await call(gitee.handleGiteeIssues, '/gitee/issues?owner=wu&repo=demo&state=progressing');
   assert.equal(r.status, 200);
   assert.equal(r.body.issues[0].number, 3);
   assert.deepEqual(r.body.issues[0].labels, ['bug']);
   const last = requests.at(-1);
-  assert.equal(last.pathname, '/repos/wu/issues');
-  assert.equal(last.params.repo, 'demo');
+  assert.equal(last.pathname, '/repos/wu/demo/issues');
+  assert.equal(last.params.repo, undefined);
   assert.equal(last.params.state, 'progressing');
 });
 
@@ -219,5 +219,43 @@ test('网络不通报 REMOTE_UNAVAILABLE', async () => {
     assert.equal(r.body.error.code, 'REMOTE_UNAVAILABLE');
   } finally {
     process.env.DSH_GITEE_API_BASE = base;
+  }
+});
+
+test('Companion MCP 通道: 无约定文件 token 也能读 status/repos（真机口径）', async () => {
+  const mcp = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const body = JSON.parse(raw);
+      const tool = body.params.name;
+      const data = tool === 'gitee_user'
+        ? { login: 'qdmz', name: 'qdmz' }
+        : [{ full_name: 'qdmz/demo', name: 'demo', owner: 'qdmz', private: false, default_branch: 'main', stars: 3, forks: 1, open_issues: 2, url: 'https://gitee.com/qdmz/demo', updated_at: '', pushed_at: '' }];
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }));
+    });
+  });
+  await new Promise((r) => mcp.listen(0, '127.0.0.1', r));
+  const savedBase = process.env.DSH_GITEE_API_BASE;
+  const savedCred = process.env.DSH_GITEE_CREDENTIAL_FILE;
+  delete process.env.DSH_GITEE_API_BASE;
+  process.env.DSH_GITEE_CREDENTIAL_FILE = path.join(os.tmpdir(), 'gitee-test-no-such-file.json');
+  process.env.DSH_GITEE_MCP_URL = `http://127.0.0.1:${mcp.address().port}/mcp/gitee`;
+  try {
+    const s = await call(gitee.handleGiteeStatus, '/gitee/status');
+    assert.equal(s.body.connected, true);
+    assert.equal(s.body.account, 'qdmz');
+    const r = await call(gitee.handleGiteeRepos, '/gitee/repos');
+    assert.equal(r.body.ok, true);
+    assert.equal(r.body.repos[0].fullName, 'qdmz/demo');
+    assert.equal(r.body.repos[0].owner, 'qdmz');
+    assert.equal(r.body.repos[0].stars, 3);
+    assert.equal(r.body.repos[0].htmlUrl, 'https://gitee.com/qdmz/demo');
+  } finally {
+    process.env.DSH_GITEE_API_BASE = savedBase;
+    process.env.DSH_GITEE_CREDENTIAL_FILE = savedCred;
+    delete process.env.DSH_GITEE_MCP_URL;
+    mcp.close();
   }
 });
