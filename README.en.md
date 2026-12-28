@@ -2,7 +2,7 @@
 
 Workspace **snapshots / rollback** and **git pull (fast-forward only) / push (never force)** for the DSH mobile app, as a standalone plugin that coexists with `dsh-mobile-plugin`: the mobile plugin's daily updates only replace its own package, never this one's routes or data.
 
-Current version: **0.3.2**
+Current version: **0.3.3**
 
 ## Features
 
@@ -14,6 +14,7 @@ Current version: **0.3.2**
 - **Read-only database / code search / server-browser devtools / Git panel** (0.3.0): SQLite/MySQL/PostgreSQL read-only queries (writes blocked in three layers, CSV export, passwords via credential store, never in the app); ripgrep full-text search; CDP JS eval/console/network/cookies (masked); Git status/diff/add/commit/log and GitHub Actions view/dispatch.
 - **Project / dependencies / memory / build** (0.3.0): project detection and info editing (auto-snapshot first), dependency lists and verify/update for four ecosystems, project memory and skills, remote build log polling with artifact structure checks, subagent task probing.
 - **Gitee connector** (0.3.0): repos/PRs/issues via Companion local MCP, token never leaves the vault; Gitee Go pipelines have no public OpenAPI, link-out only.
+- **One-tap clone + SSH keys** (0.3.3): clone Gitee/GitHub repos into `~/code/<repo>` (SSH key first, HTTPS for public repos, private repos return the public key to add); SSH key generate/status/test (one key per platform, private key never leaves the host).
 
 ## How the phone reaches it
 
@@ -36,11 +37,11 @@ Requires DSH `>=0.2.0` and a working `git` on the computer; phone access also ne
 
 This plugin is not on npm or a public release yet; install from a local tgz:
 
-1. Put `dsh-mobile-devtools-0.3.2.tgz` in the persistent `~/.dsh/packages/` directory on the computer (not `/tmp` or another temp folder — profile reinstalls/upgrades reinstall from this copy).
+1. Put `dsh-mobile-devtools-0.3.3.tgz` in the persistent `~/.dsh/packages/` directory on the computer (not `/tmp` or another temp folder — profile reinstalls/upgrades reinstall from this copy).
 2. Add it to the profile DSH actually runs (`web` below; substitute your profile name — installing into a profile that isn't running makes it invisible to the phone):
 
    ```bash
-   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.3.2.tgz
+   dsh plugin --profile web add ~/.dsh/packages/dsh-mobile-devtools-0.3.3.tgz
    ```
 
    Or let the Android repo's one-click script do it with `--with-devtools` (Windows: `-WithDevtools`); it picks the newest tgz in `~/.dsh/packages/` and verifies the registration.
@@ -64,7 +65,8 @@ This plugin is not on npm or a public release yet; install from a local tgz:
 ## Changelog
 
 - **Unreleased fix** (2026-12-26): `GET /build/status` without a jobId now returns the workspace's latest build, or `status:"idle"` when none — fixes the app's "jobId required" 400 on entering the Build page; contract updated.
-- **0.3.2** (2026-12-26): build status without jobId returns latest/idle instead of 400; build kind contract aligned with Android.
+- **0.3.3** (2026-12-27): one-tap clone for Gitee/GitHub into the workspace (SSH key first, HTTPS for public repos, private repos return the public key to add); SSH key setup APIs (generate/status/test, one key per platform); GitHub Actions now go through the Companion local MCP channel (token lives in the encrypted vault — same fix as Gitee).
+- **0.3.2** (2026-12-27): build status without jobId returns latest/idle instead of 400; build kind contract aligned with Android.
 - **0.3.0** (2026-12-25): Phase 1 part 2 + phase 2 + Gitee — read-only database, code search, server-browser devtools, Git panel, project info, dependencies, project memory/skills, remote build, subagent probing, Gitee connector APIs; tests 44/44.
 - **0.2.0** (2026-12-25): Added git push (never force, fetch pre-check before pushing) and the `GET git/status` preview; extension page Git section gains a push button with preview and confirmation (bilingual zh/en); new error codes `NON_FAST_FORWARD` / `PUSH_REJECTED`; fixed the `npm test` script (glob instead of a bare directory).
 

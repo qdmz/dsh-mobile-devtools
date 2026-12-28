@@ -20,6 +20,8 @@
  *   POST /api/dsh-mobile-devtools/git/push           { workspaceId, repo? }
  *   数据库只读 /db/*、代码搜索 GET /search、服务器浏览器增强 /browser/*、
  *   Git 面板 /git/panel/status|diff|add|commit|log|actions（详见 docs/api-contract.md）
+ *   Gitee /gitee/*（含 POST /gitee/clone 一键克隆）、GitHub POST /github/clone、
+ *   SSH 密钥 GET /ssh/status、POST /ssh/generate|test
  */
 
 import { createRequire } from 'node:module'
@@ -38,6 +40,8 @@ const deps = require('./lib/deps.js')
 const memory = require('./lib/memory.js')
 const build = require('./lib/build.js')
 const gitee = require('./lib/gitee.js')
+const sshKeys = require('./lib/ssh-keys.js')
+const repoClone = require('./lib/repo-clone.js')
 const { sendJson, handle } = require('./lib/util.js')
 
 export const name = 'dsh-mobile-devtools'
@@ -96,6 +100,11 @@ const ROUTES = new Map([
   ['GET /gitee/pulls', gitee.handleGiteePulls],
   ['GET /gitee/issues', gitee.handleGiteeIssues],
   ['GET /gitee/pipelines', gitee.handleGiteePipelines],
+  ['POST /gitee/clone', repoClone.handleGiteeClone],
+  ['POST /github/clone', repoClone.handleGithubClone],
+  ['GET /ssh/status', sshKeys.handleSshStatus],
+  ['POST /ssh/generate', sshKeys.handleSshGenerate],
+  ['POST /ssh/test', sshKeys.handleSshTest],
 ])
 
 export function apply(ctx) {

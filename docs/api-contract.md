@@ -101,7 +101,15 @@ CDP 地址 env `DSH_BROWSER_CDP` 缺省 `http://127.0.0.1:9223`，仅服务器�
 
 ### Gitee 连接器
 
-`GET /gitee/status`（未连接回 `{connected:false}` 不报错）；`GET /gitee/repos`；`GET /gitee/pulls?owner=&repo=&state=`；`GET /gitee/issues?owner=&repo=&state=`；`GET /gitee/pipelines?owner=&repo=` → `{supported:false,note,url}`（Gitee Go 流水线无公开 OpenAPI，只给跳转）。私人令牌经 credentialRef=gitee 凭据文件读、access_token 参数传，不进日志/回包。
+`GET /gitee/status`（未连接回 `{connected:false}` 不报错）；`GET /gitee/repos`；`GET /gitee/pulls?owner=&repo=&state=`；`GET /gitee/issues?owner=&repo=&state=`；`GET /gitee/pipelines?owner=&repo=` → `{supported:false,note,url}`（Gitee Go 流水线无公开 OpenAPI，只给跳转）。数据经 Companion 本机 MCP（令牌在 Companion 加密保险库，不进日志/回包）；Companion 不在时回落约定文件直调。
+
+### 一键克隆与 SSH 密钥（0.3.3）
+
+`POST /gitee/clone` / `POST /github/clone` `{owner,repo}` → 克隆到 `~/code/<repo>`（env `DSH_GITEE_CLONE_DIR`/`DSH_GITHUB_CLONE_DIR` 覆盖），成功回 `{path,owner,repo,via:"ssh"|"https",head}`。有 SSH 钥匙先试 SSH，否则 HTTPS（公开仓直接成功）；私有仓鉴权失败回 `AUTH_FAILED`，error 带 `publicKey/settingsUrl/hint`（公钥加到平台设置页后再点克隆）；目录已存在非空回 `ALREADY_CLONED`（409），error 带 `path`。错误包形状 `{ok:false,error:{code,message,...data}}`。
+
+`GET /ssh/status` → `{platforms:{gitee:{exists,publicKey,fingerprint,settingsUrl,keyPath},github:{...}}}`（钥匙 `~/.ssh/dsh_<platform>_ed25519`，env `DSH_SSH_KEY_DIR` 覆盖）；`POST /ssh/generate {platform:"gitee"|"github"}` 无则生成 ed25519 无口令（私钥 600，已有不覆盖）回该平台状态；`POST /ssh/test {platform}` 跑 `ssh -T git@<host>` 回 `{authorized,detail,settingsUrl}`。私钥永不回包。
+
+GitHub Actions（`GET /git/actions`、`POST /git/actions/dispatch`）优先经 Companion MCP 工具 `github_actions_runs`/`github_actions_dispatch`，连不上回落约定文件 token 直调。
 
 ## 错误码
 
@@ -112,6 +120,7 @@ CDP 地址 env `DSH_BROWSER_CDP` 缺省 `http://127.0.0.1:9223`，仅服务器�
 | AUTH_FAILED | 403 | 电脑上没有可用远端凭据 |
 | NOT_FOUND / NOT_A_REPO | 404 | 快照不存在 / 项目没有 git 仓库 |
 | DIRTY | 409 | 有未提交改动，拒绝拉取 |
+| ALREADY_CLONED | 409 | 克隆目标目录已存在且非空，error.path 为已有路径 |
 | DETACHED | 409 | 不在任何分支上 |
 | NO_UPSTREAM | 409 | 分支没有上游 / 仓库还没有第一次提交 |
 | DIVERGED | 409 | 本地与远端已分叉，不自动合并 |
